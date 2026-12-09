@@ -22,38 +22,8 @@ enum class FlyBehavior(
     }
 }
 
-/** The available characters. Artwork lives in assets/characters/<assetFolder>/. */
-enum class CharacterType(
-    val id: String,
-    val displayName: String,
-    val description: String,
-    val assetFolder: String,
-    val speedFactor: Float,
-    val sizeFactor: Float,
-    /** true: sprite is drawn head-up and rotated toward the flight direction. false: side view, mirrored left/right. */
-    val orientsToHeading: Boolean,
-    val tapAction: TapAction,
-    val specialTurns: Int,
-    val accentColor: Int
-) {
-    BUTTERFLY(
-        "butterfly", "Butterfly", "Flutters gently and flies away when tapped",
-        "butterfly", 0.9f, 1.1f, true, TapAction.FLY_AWAY, 1, 0xFFFF8A3D.toInt()
-    ),
-    BIRD(
-        "bird", "Little Bird", "Quick and curious, changes direction when tapped",
-        "bird", 1.3f, 1.2f, false, TapAction.CHANGE_DIRECTION, 2, 0xFF4A90E2.toInt()
-    ),
-    BEE(
-        "bee", "Busy Bee", "Buzzes around and zooms when tapped",
-        "bee", 1.1f, 0.85f, false, TapAction.BUZZ_BOOST, 3, 0xFFF5B800.toInt()
-    ),
-    LADYBUG(
-        "ladybug", "Ladybug", "Small and cute, hops away when tapped",
-        "ladybug", 0.6f, 0.8f, true, TapAction.HOP, 1, 0xFFE53935.toInt()
-    );
-
-    companion object {
-        fun fromId(id: String?): CharacterType? = values().firstOrNull { it.id == id }
-    }
-}
+/**
+ * Source-compatible name used by V1 classes. This is now a data model, not an enum.
+ * All values()/fromId() calls resolve to the live CharacterRegistry.
+ */
+typealias CharacterType = CharacterDefinition
