@@ -11,12 +11,24 @@ import com.floatingfriends.settings.AppSettings
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (!AppSettings(context).bootEnabled) return
-        if (!Settings.canDrawOverlays(context)) return
+        Log.i(TAG, "Boot completed")
+        if (!AppSettings(context).bootEnabled) {
+            Log.i(TAG, "Auto-start is disabled")
+            return
+        }
+        if (!Settings.canDrawOverlays(context)) {
+            Log.w(TAG, "Auto-start skipped: overlay permission is missing")
+            return
+        }
         try {
             context.startForegroundService(Intent(context, FloatingService::class.java))
+            Log.i(TAG, "Requested foreground service start after boot")
         } catch (e: Exception) {
-            Log.w("BootReceiver", "Could not start after boot", e)
+            Log.e(TAG, "Could not start after boot", e)
         }
+    }
+
+    private companion object {
+        const val TAG = "BootReceiver"
     }
 }

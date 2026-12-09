@@ -33,13 +33,15 @@ class FloatingService : Service(), OverlayController.Callbacks {
 
     private val applyRunnable = Runnable { controller?.applySettings() }
 
-    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        Log.d(TAG, "Preference changed: $key")
         handler.removeCallbacks(applyRunnable)
         handler.postDelayed(applyRunnable, 150L)
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            Log.d(TAG, "Screen event: ${intent?.action}")
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> controller?.setScreenOn(false)
                 Intent.ACTION_SCREEN_ON -> controller?.setScreenOn(true)
@@ -49,6 +51,7 @@ class FloatingService : Service(), OverlayController.Callbacks {
 
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "Service created on API ${Build.VERSION.SDK_INT}")
         settings = AppSettings(this)
         Notifications.ensureChannel(this)
         val filter = IntentFilter().apply {
@@ -63,15 +66,16 @@ class FloatingService : Service(), OverlayController.Callbacks {
             }
             receiverRegistered = true
         } catch (e: Exception) {
-            Log.w(TAG, "Could not register screen receiver", e)
+            Log.e(TAG, "Failed to register screen receiver", e)
         }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i(TAG, "onStartCommand action=${intent?.action} startId=$startId")
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_TOGGLE_PAUSE) {
@@ -79,27 +83,37 @@ class FloatingService : Service(), OverlayController.Callbacks {
         }
 
         if (!promoteToForeground()) {
-            stopSelf()
+            Log.e(TAG, "Foreground promotion failed; stopping service")
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
         if (!Settings.canDrawOverlays(this)) {
+            Log.e(TAG, "Overlay permission is missing; service cannot create character windows")
             Toast.makeText(
                 this,
                 "Floating Friends needs the \"Display over other apps\" permission.",
                 Toast.LENGTH_LONG
             ).show()
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
         if (controller == null) {
-            val c = OverlayController(this, settings, this)
-            controller = c
-            ServiceState.running = true
-            settings.registerListener(prefListener)
-            listenerRegistered = true
-            c.start()
+            try {
+                val c = OverlayController(this, settings, this)
+                c.start()
+                controller = c
+                settings.registerListener(prefListener)
+                listenerRegistered = true
+                Log.i(TAG, "OverlayController started successfully")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed while starting OverlayController", e)
+                controller?.stop()
+                controller = null
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
         }
         ServiceState.running = true
         refreshNotification()
@@ -107,17 +121,19 @@ class FloatingService : Service(), OverlayController.Callbacks {
     }
 
     private fun promoteToForeground(): Boolean {
-        val notification = Notifications.build(this, controller?.userPaused == true)
         return try {
+            val notification = Notifications.build(this, controller?.userPaused == true)
             if (Build.VERSION.SDK_INT >= 34) {
-                // 0x40000000 = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                // Special-use foreground service type is available starting with Android 14.
                 startForeground(Notifications.NOTIFICATION_ID, notification, 0x40000000)
             } else {
+                // The two-argument overload is compatible with Android 11 (API 30).
                 startForeground(Notifications.NOTIFICATION_ID, notification)
             }
+            Log.i(TAG, "Foreground promotion succeeded")
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Could not start foreground service", e)
+            Log.e(TAG, "Could not promote service to foreground (API ${Build.VERSION.SDK_INT})", e)
             false
         }
     }
@@ -127,11 +143,12 @@ class FloatingService : Service(), OverlayController.Callbacks {
             val nm = getSystemService(NotificationManager::class.java)
             nm?.notify(Notifications.NOTIFICATION_ID, Notifications.build(this, controller?.userPaused == true))
         } catch (e: Exception) {
-            Log.w(TAG, "Could not update notification", e)
+            Log.e(TAG, "Could not update foreground notification", e)
         }
     }
 
     override fun onDestroy() {
+        Log.i(TAG, "Service destroying")
         handler.removeCallbacksAndMessages(null)
         if (listenerRegistered) {
             settings.unregisterListener(prefListener)
@@ -141,11 +158,15 @@ class FloatingService : Service(), OverlayController.Callbacks {
             try {
                 unregisterReceiver(screenReceiver)
             } catch (e: Exception) {
-                Log.w(TAG, "Receiver was not registered", e)
+                Log.e(TAG, "Failed to unregister screen receiver", e)
             }
             receiverRegistered = false
         }
-        controller?.stop()
+        try {
+            controller?.stop()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error while stopping overlay controller", e)
+        }
         controller = null
         ServiceState.reset()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -160,11 +181,12 @@ class FloatingService : Service(), OverlayController.Callbacks {
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            Log.w(TAG, "Could not open the app from the overlay", e)
+            Log.e(TAG, "Could not open the app from the overlay", e)
         }
     }
 
     override fun onCloseRequested() {
+        Log.i(TAG, "Overlay requested service shutdown")
         stopSelf()
     }
 
