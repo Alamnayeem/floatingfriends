@@ -1,0 +1,3 @@
+This project is built with the Gradle that GitHub Actions installs (see .github/workflows/android.yml),
+so no gradlew / gradle-wrapper.jar is needed. If you open it in Android Studio, it will offer to
+create a wrapper automatically (Gradle 8.9 recommended).
